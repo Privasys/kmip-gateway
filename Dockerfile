@@ -5,8 +5,8 @@
 # enclave-vaults-client) are cloned + pinned, so the image builds from this repo
 # alone (build context = repo root). Pin the refs for reproducibility; bump the
 # ARGs when the siblings move.
-ARG RA_TLS_CLIENTS_REF=c6c63216dc5a0915569826e3ba2c1efdf44de6b0
-ARG ENCLAVE_VAULTS_CLIENT_REF=23a24d9016fb81def9d755acf21d03836c700274
+ARG RA_TLS_CLIENTS_REF=e8d5041fa00d5aed5de5b535fdd73190c66a56ba
+ARG ENCLAVE_VAULTS_CLIENT_REF=ef6a5cf3ab82cdc577031ec3be52c60bb08bf728
 
 FROM golang:1.26-alpine AS builder
 ARG RA_TLS_CLIENTS_REF

@@ -26,7 +26,6 @@ package identity
 
 import (
 	"context"
-	"crypto/tls"
 	"strings"
 
 	ratls "enclave-os-mini/clients/go/ratls"
@@ -46,18 +45,14 @@ func New(managerURL, token string) *ManagerMinter {
 	return &ManagerMinter{id: ratls.NewEgressIdentity(base, token)}
 }
 
-// GetClientCertificate returns the TLS GetClientCertificate callback: the
-// manager-minted identity (leaf key, chain, app-id OID, no evidence), cached
-// for its validity. Evidence for it is produced per connection by
-// ClientEvidence (RA-TLS v2).
-func (m *ManagerMinter) GetClientCertificate() func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-	return m.id.GetClientCertificate
-}
-
-// ClientEvidence quotes the presented identity for one connection when the
-// vault requires it.
-func (m *ManagerMinter) ClientEvidence() ratls.ClientEvidenceSource {
-	return m.id.ClientEvidence
+// Connect returns the vault client's dial: the manager makes the connection
+// with the gateway's identity and quotes it when the vault requires client
+// evidence (EgressIdentity.ConnectCompat; the old flow only on a host before
+// Enclave OS Virtual tdx-v0.2.157). The gateway never holds the identity key:
+// the evidence binds the key, not the certificate's app id, so whoever holds
+// it could claim another app's.
+func (m *ManagerMinter) Connect() func(host string, port int, opts *ratls.Options) (*ratls.Client, error) {
+	return m.id.ConnectCompat
 }
 
 // HeaderIdentity returns the identity leaf (DER) and a quote proving it for

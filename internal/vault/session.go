@@ -250,8 +250,7 @@ func (s *Session) dialOpts() (vsdk.DialOptions, error) {
 			return vsdk.DialOptions{}, fmt.Errorf("vault mrenclave must be 32 bytes of hex")
 		}
 		return vsdk.DialOptions{
-			GetClientCertificate: s.minter.GetClientCertificate(),
-			ClientEvidence:       s.minter.ClientEvidence(),
+			Connect: s.minter.Connect(),
 			VaultPolicy: &ratls.VerificationPolicy{
 				TEE:               ratls.TeeTypeSGX,
 				MRENCLAVE:         mre,
