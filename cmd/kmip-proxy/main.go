@@ -42,37 +42,62 @@ import (
 
 const kmipPath = "/kmip"
 
+// privasysAttestationServer verifies every quote. A caller can add servers but
+// never replace or skip this one.
+const privasysAttestationServer = "https://as.privasys.org/verify"
+
+// attServer is one quote verification service and its bearer.
+type attServer struct {
+	endpoint string
+	token    string
+}
+
+// addedServers collects --add-attestation-server values: URL, or URL|TOKEN.
+type addedServers []attServer
+
+func (a *addedServers) String() string { return fmt.Sprint(len(*a)) }
+
+func (a *addedServers) Set(s string) error {
+	endpoint, token, _ := strings.Cut(strings.TrimSpace(s), "|")
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("attestation server must be an https URL, got %q", endpoint)
+	}
+	*a = append(*a, attServer{endpoint: endpoint, token: token})
+	return nil
+}
+
 // verifier holds the settings the shim uses to attest the gateway enclave on
 // each new client connection.
 type verifier struct {
-	host      string // enclave gateway FQDN (SNI + Host header)
-	allowDev  bool
-	insecure  bool
-	attServer string
-	attToken  string
+	host     string // enclave gateway FQDN (SNI + Host header)
+	allowDev bool
+	servers  []attServer // the Privasys server first, then any added; all must confirm
 }
 
 func main() {
 	gateway := flag.String("gateway", "", "gateway host or URL, e.g. kmip-gateway.apps-test.privasys.org")
 	listen := flag.String("listen", "127.0.0.1:5696", "local KMIP TLS listen address")
-	attServer := flag.String("attestation-server", "https://as.privasys.org/verify", "attestation server that verifies the gateway's TDX quote")
-	attToken := flag.String("attestation-token", "", "bearer for the attestation server (aud=attestation-server); required unless --insecure")
-	allowDev := flag.Bool("allow-dev", true, "accept dev-profile enclave images (m1-dev is a dev image)")
-	insecure := flag.Bool("insecure", false, "skip the remote quote verification (still pins a genuine TDX quote in the leaf; dev only)")
+	attToken := flag.String("attestation-token", "", "bearer for the Privasys attestation server (aud=attestation-server); required")
+	var added addedServers
+	flag.Var(&added, "add-attestation-server", "another attestation server that must also confirm the quote: URL, or URL|TOKEN (repeatable; the Privasys server is always used)")
+	allowDev := flag.Bool("allow-dev", false, "accept dev-profile enclave images (m1-dev is a dev image); never for production")
 	flag.Parse()
 	if *gateway == "" {
 		log.Fatal("kmip-proxy: --gateway is required")
 	}
+	if *attToken == "" {
+		log.Fatal("kmip-proxy: --attestation-token is required")
+	}
 
 	host := hostFromGateway(*gateway)
-	v := &verifier{host: host, allowDev: *allowDev, insecure: *insecure, attServer: *attServer, attToken: *attToken}
-	if v.insecure {
-		log.Printf("kmip-proxy: WARNING remote quote verification disabled (--insecure); the leaf must still carry a genuine TDX quote")
-	} else {
-		if v.attToken == "" {
-			log.Fatal("kmip-proxy: --attestation-token is required (or pass --insecure)")
-		}
-		log.Printf("kmip-proxy: verifying the gateway enclave (TDX quote via %s)", v.attServer)
+	servers := append([]attServer{{endpoint: privasysAttestationServer, token: *attToken}}, added...)
+	v := &verifier{host: host, allowDev: *allowDev, servers: servers}
+	for _, s := range servers {
+		log.Printf("kmip-proxy: the gateway enclave's TDX quote must be confirmed by %s", s.endpoint)
+	}
+	if v.allowDev {
+		log.Printf("kmip-proxy: WARNING dev-profile enclave images are accepted (--allow-dev)")
 	}
 
 	cert, err := selfSigned()
@@ -145,16 +170,21 @@ func (v *verifier) connect() (*rc.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect %s: %w", v.host, err)
 	}
-	policy := &rc.VerificationPolicy{
-		TEE:              rc.TeeTypeTDX,
-		AllowDebugImages: v.allowDev,
-	}
-	if !v.insecure {
-		policy.QuoteVerification = &rc.QuoteVerificationConfig{Endpoint: v.attServer, Token: v.attToken}
-	}
-	if _, err := client.VerifyCertificate(policy); err != nil {
+	if len(v.servers) == 0 {
 		client.Close()
-		return nil, fmt.Errorf("enclave attestation failed — refusing to relay KMIP: %w", err)
+		return nil, fmt.Errorf("no attestation server configured — refusing to relay KMIP")
+	}
+	// Every server must confirm the quote; any failure refuses the connection.
+	for _, s := range v.servers {
+		policy := &rc.VerificationPolicy{
+			TEE:               rc.TeeTypeTDX,
+			AllowDebugImages:  v.allowDev,
+			QuoteVerification: &rc.QuoteVerificationConfig{Endpoint: s.endpoint, Token: s.token},
+		}
+		if _, err := client.VerifyCertificate(policy); err != nil {
+			client.Close()
+			return nil, fmt.Errorf("enclave attestation failed at %s — refusing to relay KMIP: %w", s.endpoint, err)
+		}
 	}
 	return client, nil
 }
