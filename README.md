@@ -73,6 +73,17 @@ bootstraps the sealed session (verifying the enclave quote on the client's
 behalf), and relays each KMIP message. The standard client just points at
 `localhost:5696`; the shim does the attestation.
 
+```sh
+kmip-proxy --gateway kmip-gateway.apps.privasys.org --attestation-token "$TOKEN"
+```
+
+- The Privasys attestation server always verifies the gateway's quote, with
+  `--attestation-token` as its bearer. `--add-attestation-server URL` (or
+  `URL|TOKEN`, repeatable, https only) adds servers that must also confirm it.
+  Any failure refuses the connection before any KMIP data is sent.
+- `--allow-dev` accepts dev-profile enclave images. It is off by default and
+  needed only against a dev host such as `m1-dev`; never in production.
+
 ## Configuration
 
 The configuration is platform-native: the platform does not inject app env vars,

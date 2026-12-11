@@ -6,7 +6,9 @@
 // KMIP-over-TLS endpoint and re-originates each KMIP TTLV message to the gateway
 // over a verified RA-TLS connection (POST /kmip).
 //
-//	kmip-proxy --gateway kmip-gateway.apps-test.privasys.org --listen 127.0.0.1:5696
+//	kmip-proxy --gateway kmip-gateway.apps-test.privasys.org --attestation-token "$TOKEN" --listen 127.0.0.1:5696
+//
+// Add --allow-dev against a dev host such as m1-dev, which runs dev images.
 //
 // The shim is the adapter for KMIP clients that cannot verify enclave quotes: it
 // does the attestation on their behalf. Unlike the platform's sealed-session
