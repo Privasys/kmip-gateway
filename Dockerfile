@@ -8,7 +8,7 @@
 ARG RA_TLS_CLIENTS_REF=e8d5041fa00d5aed5de5b535fdd73190c66a56ba
 ARG ENCLAVE_VAULTS_CLIENT_REF=ef6a5cf3ab82cdc577031ec3be52c60bb08bf728
 
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 ARG RA_TLS_CLIENTS_REF
 ARG ENCLAVE_VAULTS_CLIENT_REF
 RUN apk add --no-cache git musl-dev ca-certificates
@@ -37,7 +37,7 @@ RUN sed -i \
       go.mod && \
     CGO_ENABLED=0 go build -o /kmip-gateway .
 
-FROM alpine:3.21
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 RUN apk add --no-cache ca-certificates
 COPY --from=builder /kmip-gateway /usr/local/bin/kmip-gateway
 # The gateway serves one HTTP surface on the manager-injected $PORT (no own TLS).
